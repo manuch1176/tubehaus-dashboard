@@ -78,6 +78,8 @@ assert music(T + 390, song("c"), song("b"), song("a")) == 260, "played to its le
 assert music(T + 420, song("c"), song("b"), song("a"), song("z")) == 260, "merged list is not a play"
 assert music(T + 450, song("a"), song("c"), song("b"), song("z")) == 260
 assert music(T + 700, song("a"), song("c"), song("b"), song("z")) == 460, "replayed older song"
+active = app.data(now=now + 4000)["users"][0]["last_active"]
+assert active == T + 450, "the last song start counts as activity"
 print("music checks passed")
 # live
 open(L + "/proxy-host-3_access.log", "a").write("".join(

@@ -187,6 +187,8 @@ def track_music(con, user, recent, now):
     if new:
         length, started = int(recent[0].get("len") or 0), now
     con.execute("INSERT OR REPLACE INTO music_state VALUES (?, ?, ?, ?)", (user, json.dumps(ids), length, started))
+    if new:         # TubeHaus saves no time for songs, so "last active" is when we first saw one start
+        meta_set(con, "music_seen:" + user, now)
 
 
 def poll(now=None):
@@ -248,6 +250,7 @@ def poll(now=None):
                 track_music(con, name, (lib.get("music") or {}).get("recent") or [], now)
 
                 times = [h.get("at") or 0 for h in hist] + [int(v[2]) for v in positions.values()]
+                times.append(meta_get(con, "music_seen:" + name) or 0)
                 snapshot[name] = {
                     "subs": {cid: str((s or {}).get("name") or cid) for cid, s in (lib.get("subs") or {}).items()},
                     "history": len(hist),
