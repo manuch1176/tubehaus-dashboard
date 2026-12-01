@@ -6,6 +6,13 @@ accounts: who uses it, how much they watch, and whether it is still healthy.
 It runs on its own, next to TubeHaus. TubeHaus is not forked or patched. This is an unofficial add-on,
 not affiliated with the TubeHaus project.
 
+> **TubeHaus must have accounts turned on.** The dashboard reads the library TubeHaus keeps for each
+> account. Without accounts there is nothing for it to read, and it does not start.
+
+![The dashboard: server status, totals, health check and the user table](docs/overview.png)
+
+<sub>All screenshots show made-up data.</sub>
+
 ## What it shows
 
 - **Users:** subscriptions, history, likes, playlists, video and music time, last activity
@@ -18,11 +25,28 @@ not affiliated with the TubeHaus project.
 No video titles are shown or stored. It is Python's standard library and one HTML page: no framework,
 no external scripts, no database server.
 
+![Daily charts: videos, watch time and music per user](docs/charts.png)
+
+![Live streams, direct or SABR playbacks, most watched channels and shared subscriptions](docs/logs-and-channels.png)
+
 ## Requirements
 
-- TubeHaus running with Docker Compose, **accounts turned on**
+- TubeHaus running with Docker Compose
+- **Accounts turned on** in TubeHaus (see below)
 - The dashboard on the **same Docker host**
 - Docker Engine 26 or later (it mounts a subfolder of a volume)
+
+### Accounts are required
+
+| TubeHaus mode | Dashboard |
+|---|---|
+| Accounts (`TUBEHAUS_AUTH=accounts`, or turned on in TubeHaus's settings), including single sign-on | Works |
+| No accounts, or one shared password (`none`, `basic`) | Does not work: all devices share one library |
+| Public mode (`TUBEHAUS_PUBLIC=1`) | Does not work: there are no per-user libraries |
+
+TubeHaus creates the `users/` folder the dashboard mounts only once an account has saved something, such
+as a subscription or a watched video. Guests watching without an account do not appear in the per-user
+numbers.
 
 ## Quick start
 
@@ -36,7 +60,8 @@ docker compose up -d --build
 Open `http://<server>:8094` and sign in as `admin`.
 
 If Docker reports a missing volume, look up its name with `docker volume ls | grep tubehaus-data` and set
-`TUBEHAUS_VOLUME` in `.env`. If it reports a missing `users` folder, create an account in TubeHaus first.
+`TUBEHAUS_VOLUME` in `.env`. If it reports a missing `users` folder, turn on accounts in TubeHaus, sign in
+and watch or subscribe to something.
 
 ## Configuration
 
@@ -181,10 +206,10 @@ python3 tests/test_backfill.py
 python3 tests/test_doctor.py
 ```
 
-To look at the page with made-up history, without Docker or TubeHaus:
+To look at the page with made-up data, without Docker or TubeHaus (also how the screenshots were made):
 
 ```sh
-python3 tests/test_dashboard.py --serve     # http://127.0.0.1:8199, no sign-in
+python3 tests/demo.py     # http://127.0.0.1:8199, no sign-in
 ```
 
 | File | Role |
@@ -195,6 +220,13 @@ python3 tests/test_dashboard.py --serve     # http://127.0.0.1:8199, no sign-in
 | `ipcheck.py` | Public address helper |
 | `doctor.py` | Health check helper |
 
+## Disclaimer
+
+This software is provided "as is", without warranty of any kind. Use at your own risk. The author accepts
+no liability for any damage or data loss caused by the use of this script.
+
 ## License
 
-[MIT](LICENSE). TubeHaus itself is a separate project with its own license; none of its code is included here.
+[MIT](LICENSE), Copyright © 2026 Manuel Wenger.
+
+TubeHaus itself is a separate project with its own license; none of its code is included here.

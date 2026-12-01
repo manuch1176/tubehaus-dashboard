@@ -1,10 +1,8 @@
 """Collector, proxy log, music, live and sign-in checks, on made-up data in a temporary folder.
 
-    python3 tests/test_dashboard.py            run the checks
-    python3 tests/test_dashboard.py --serve    then show the page with made-up history on
-                                               http://127.0.0.1:8199 (no sign-in; Ctrl+C stops)
+    python3 tests/test_dashboard.py        (tests/demo.py shows the page itself)
 """
-import atexit, base64, datetime as dt, json, os, random, shutil, sys, tempfile, threading, time, urllib.request
+import atexit, base64, datetime as dt, json, os, shutil, sys, tempfile, threading, time, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 S = tempfile.mkdtemp()
@@ -99,28 +97,3 @@ def get(path, pw=None):
     except urllib.error.HTTPError as e: return e.code
 assert [get("/"), get("/api/data"), get("/api/data", "wrong"), get("/api/data", "test-only-pass"), get("/healthz"), get("/x", "test-only-pass")] == [401, 401, 401, 200, 200, 404]
 print("auth checks passed"); srv.shutdown(); srv.server_close()
-
-if "--serve" in sys.argv:   # made-up history for looking at the page, no sign-in, localhost only
-    random.seed(4)
-    for u in ("carol",): write(u, {"subs": {"UCb": {"name": "Chan B"}}, "hist": [], "pos": {}})
-    app.poll()
-    con = app.db()
-    with con:
-        for i in range(30):
-            day = (dt.date.today() - dt.timedelta(days=i)).isoformat()
-            for u in ("alice", "bob", "carol"):
-                n = random.randint(0, 9)
-                for k in range(n): con.execute("INSERT OR IGNORE INTO views VALUES (?,?,?,?)", (u, f"{u}{i}{k}", day, random.choice(["Chan <A>", "Chan B", "A much longer channel name for wrapping"])))
-                con.execute("INSERT OR REPLACE INTO watch VALUES (?,?,?)", (u, day, n * random.randint(200, 700)))
-        for i in range(30):
-            day = (dt.date.today() - dt.timedelta(days=i)).isoformat()
-            for u in ("alice", "bob"):
-                con.execute("INSERT OR REPLACE INTO music VALUES (?,?,?)", (u, day, random.randint(0, 2400)))
-            for k in range(random.randint(0, 60)):
-                con.execute("INSERT OR IGNORE INTO live VALUES (?,?,?)", ("x", i * 10000 + k, day))
-            for k in range(random.randint(2, 14)):
-                con.execute("INSERT OR IGNORE INTO playbacks VALUES (?,?,?,?)", (day, "x", f"s{i}-{k}", int(random.random() < .37)))
-    con.close()
-    app.Handler.authorised = lambda self: True
-    print("http://127.0.0.1:8199", flush=True)
-    app.ThreadingHTTPServer(("127.0.0.1", 8199), app.Handler).serve_forever()
