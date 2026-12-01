@@ -223,7 +223,7 @@ python3 tests/demo.py     # http://127.0.0.1:8199, no sign-in
 ## Disclaimer
 
 This software is provided "as is", without warranty of any kind. Use at your own risk. The author accepts
-no liability for any damage or data loss caused by the use of this script.
+no liability for any damage or data loss caused by the use of this software.
 
 ## License
 
