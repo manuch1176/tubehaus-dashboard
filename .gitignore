@@ -1,0 +1,15 @@
+# settings and secrets
+.env
+.env.*
+!.env.example
+
+# data and generated files
+*.db
+*.db-journal
+ip.json
+doctor.json
+doctor.alive
+doctor.request
+no-logs/
+__pycache__/
+.DS_Store

@@ -1,0 +1,92 @@
+services:
+  dashboard:
+    build: .
+    image: tubehaus-dashboard
+    restart: unless-stopped
+    network_mode: bridge
+    ports:
+      - "${DASHBOARD_PORT:-8094}:8080"
+    environment:
+      DASHBOARD_USER: ${DASHBOARD_USER:-admin}
+      DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:?set DASHBOARD_PASSWORD in .env}
+      HEALTH_URL: ${HEALTH_URL:-}
+      LOG_HOST: ${LOG_HOST:-}
+      POLL_SECONDS: ${POLL_SECONDS:-30}
+      TZ: ${TZ:-UTC}
+    volumes:
+      # only TubeHaus's users/ folder, read-only: no password hashes, no session key
+      - type: volume
+        source: tubehaus-data
+        target: /tubehaus-users
+        read_only: true
+        volume:
+          subpath: users
+          nocopy: true
+      - dashboard-data:/data
+      # optional: Nginx Proxy Manager's log folder (SABR vs direct). Unset: an empty folder
+      - ${NPM_LOGS_DIR:-./no-logs}:/npm-logs:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  # optional (COMPOSE_PROFILES=ip): shows the public address TubeHaus uses. It joins TubeHaus's network,
+  # so after the container named here is recreated: docker compose up -d --force-recreate ipcheck doctor
+  ipcheck:
+    profiles: [ip]
+    image: tubehaus-dashboard
+    pull_policy: never          # built by the dashboard service above
+    restart: unless-stopped
+    network_mode: "container:${TUBEHAUS_NETNS:-tubehaus-tubehaus-1}"
+    command: ["python3", "-u", "ipcheck.py"]
+    healthcheck:
+      disable: true
+    environment:
+      IP_CHECK_SECONDS: ${IP_CHECK_SECONDS:-300}
+    volumes:
+      - dashboard-data:/data
+    depends_on:
+      - dashboard
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  # optional (COMPOSE_PROFILES=doctor): the "Run check" button. TubeHaus's own image (so the same code
+  # as the server), in TubeHaus's network, running only its --doctor self-check when asked. After a TubeHaus
+  # update: docker compose up -d --force-recreate ipcheck doctor
+  doctor:
+    profiles: [doctor]
+    image: ${TUBEHAUS_IMAGE:-ghcr.io/biolend83/tubehaus:latest}
+    restart: unless-stopped
+    init: true
+    network_mode: "container:${TUBEHAUS_NETNS:-tubehaus-tubehaus-1}"
+    user: "10001:10001"
+    entrypoint: ["python3", "-u", "/doctor.py"]
+    healthcheck:
+      disable: true
+    environment:
+      HOME: /tmp
+      HT_STATE: /tmp/state        # not TubeHaus's data: no accounts or libraries in here
+      HT_WARP_ROTATE: "0"         # a check must not try to change TubeHaus's WARP address
+    volumes:
+      - ./doctor.py:/doctor.py:ro
+      - dashboard-data:/shared
+    tmpfs:
+      - /tmp
+      - /data                     # the image declares these two; keep them empty
+      - /var/lib/cloudflare-warp
+    depends_on:
+      - dashboard
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  tubehaus-data:
+    external: true
+    name: ${TUBEHAUS_VOLUME:-tubehaus_tubehaus-data}
+  dashboard-data:

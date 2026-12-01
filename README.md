@@ -1,0 +1,200 @@
+# TubeHaus dashboard
+
+A small admin page for a self-hosted [TubeHaus](https://github.com/biolend83/tubehaus) server with
+accounts: who uses it, how much they watch, and whether it is still healthy.
+
+It runs on its own, next to TubeHaus. TubeHaus is not forked or patched. This is an unofficial add-on,
+not affiliated with the TubeHaus project.
+
+## What it shows
+
+- **Users:** subscriptions, history, likes, playlists, video and music time, last activity
+- **Per day:** videos watched, video and music minutes per user, live stream minutes
+- **Channels:** most watched, and most shared subscriptions
+- **Server:** status and version, and optionally the public IP address TubeHaus uses (direct and through WARP)
+- **Playbacks:** direct or SABR (optional, from proxy logs)
+- **Health check:** a button that runs TubeHaus's own `--doctor` self-check (optional)
+
+No video titles are shown or stored. It is Python's standard library and one HTML page: no framework,
+no external scripts, no database server.
+
+## Requirements
+
+- TubeHaus running with Docker Compose, **accounts turned on**
+- The dashboard on the **same Docker host**
+- Docker Engine 26 or later (it mounts a subfolder of a volume)
+
+## Quick start
+
+```sh
+git clone https://github.com/manuch1176/tubehaus-dashboard.git
+cd tubehaus-dashboard
+cp .env.example .env      # set DASHBOARD_PASSWORD
+docker compose up -d --build
+```
+
+Open `http://<server>:8094` and sign in as `admin`.
+
+If Docker reports a missing volume, look up its name with `docker volume ls | grep tubehaus-data` and set
+`TUBEHAUS_VOLUME` in `.env`. If it reports a missing `users` folder, create an account in TubeHaus first.
+
+## Configuration
+
+All settings go in `.env`. After a change, run `docker compose up -d --build`.
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `DASHBOARD_PASSWORD` | none, required | Sign-in password, at least 8 characters |
+| `DASHBOARD_USER` | `admin` | Sign-in name |
+| `DASHBOARD_PORT` | `8094` | Host port; `127.0.0.1:8094` limits it to the host itself |
+| `TZ` | `UTC` | Your timezone; decides where a day starts |
+| `POLL_SECONDS` | `30` | How often TubeHaus's files are read |
+| `TUBEHAUS_VOLUME` | `tubehaus_tubehaus-data` | TubeHaus's data volume |
+| `HEALTH_URL` | empty | TubeHaus's `/api/p/health` address, for the status line |
+| `NPM_LOGS_DIR` | empty | Nginx Proxy Manager's log folder on the host |
+| `LOG_HOST` | host of `HEALTH_URL` | TubeHaus's hostname as it appears in those logs |
+| `COMPOSE_PROFILES` | empty | `ip`, `doctor` or `ip,doctor`: extra containers |
+| `TUBEHAUS_NETNS` | `tubehaus-tubehaus-1` | Container whose network TubeHaus uses |
+| `IP_CHECK_SECONDS` | `300` | How often the public address is checked |
+| `TUBEHAUS_IMAGE` | `ghcr.io/biolend83/tubehaus:latest` | Image used for the health check |
+
+`HEALTH_URL` is requested from inside a container, so `localhost` does not work: use TubeHaus's public
+URL or the server's network address.
+
+## Optional features
+
+### Live streams, and direct or SABR playbacks
+
+TubeHaus's files do not record these, so they come from the access logs of
+[Nginx Proxy Manager](https://nginxproxymanager.com) (NPM) in front of TubeHaus. Find the host folder
+that NPM mounts as `/data`:
+
+```sh
+docker inspect NPM_CONTAINER --format '{{range .Mounts}}{{.Destination}} <- {{.Source}}{{println}}{{end}}'
+```
+
+Then set:
+
+```
+NPM_LOGS_DIR=<that folder>/logs
+LOG_HOST=tubehaus.example.com
+```
+
+- A **playback** is one video, per viewer address, per day. If any of it used SABR, it counts as SABR.
+- Existing log lines are read too, so these graphs have history from the start.
+- Native apps, and requests without a video ID in the referring page, are not counted.
+- The folder holds the logs of **all** your proxy hosts, so the container can read them (read-only).
+  Only `LOG_HOST` lines are used, and viewer addresses are stored only as salted hashes.
+- The container reads as user ID 10001. If the page says the logs cannot be read, check their permissions.
+
+Other reverse proxies are not supported: the parser expects NPM's log format.
+
+### Public address
+
+```
+COMPOSE_PROFILES=ip
+TUBEHAUS_NETNS=tubehaus-tubehaus-1
+```
+
+A small extra container joins TubeHaus's network and asks Cloudflare which address it sees, directly and
+through WARP. The page warns if the direct address is the server's own, which is expected without a VPN.
+
+If TubeHaus sends its traffic through a VPN container (such as Gluetun), put **that** container's name in
+`TUBEHAUS_NETNS` (see `docker ps`).
+
+### Health check button
+
+```
+COMPOSE_PROFILES=doctor        # or ip,doctor
+TUBEHAUS_NETNS=tubehaus-tubehaus-1
+```
+
+Runs `tubehaus_server.py --doctor` from the page: WARP, YouTube, search, a video lookup, a stream
+download and the tools.
+
+The dashboard gets **no access to Docker**. A second container made from the TubeHaus image joins
+TubeHaus's network and runs that one fixed command when asked.
+
+- It has none of TubeHaus's data, so the "State directory" check is left out.
+- It does not prove the running server process is fine; the status line (`HEALTH_URL`) covers that.
+- It does not see extra environment settings you gave your TubeHaus container.
+- Each run makes a few real YouTube requests, so there is a half-minute pause between runs.
+
+### Filling in the days before installation
+
+With the proxy logs set up, video watch time and views can be estimated once for earlier days:
+
+```sh
+docker compose exec dashboard python3 backfill.py --since YYYY-MM-DD           # preview
+docker compose exec dashboard python3 backfill.py --since YYYY-MM-DD --apply   # write
+```
+
+The logs have no user names: videos are assigned through the users' libraries, and time that could belong
+to several users is left out. Music cannot be filled in.
+
+## What the numbers mean
+
+TubeHaus keeps no viewing log, so these are estimates.
+
+- **Recording starts at first launch.** Earlier days are empty (see above).
+- **View:** one video, per user, per day.
+- **Video time:** from the playback position TubeHaus saves while a video plays. Jumps forward are
+  limited to what could have been played. Music and live are counted separately.
+- **Music (per user):** TubeHaus records only which songs were started. A song counts until the next one
+  starts, at most for its length. Pauses are not seen, and a song repeated back to back counts once.
+- **Live (all viewers together):** minutes in which a viewer's player requested the stream. A paused but
+  open player may still count.
+- Cleared or paused history cannot be counted.
+- An account that has never saved anything does not appear.
+
+## Privacy and security
+
+- **Tell your users** that you can see these statistics.
+- Only TubeHaus's `users/` folder is mounted, read-only. Password hashes and the session key are not in it.
+- The dashboard's database keeps user names, video IDs, channel names and counts.
+- The containers run without root, with all capabilities dropped and a read-only filesystem.
+- There is one password and the page speaks plain HTTP. **Do not expose it to the internet as it is:**
+  keep it on your home network or VPN, or put it behind a reverse proxy with HTTPS.
+- Twenty wrong passwords within ten minutes block sign-in for everyone until they age out.
+
+## Care
+
+| Task | Command |
+|---|---|
+| Update the dashboard | `git pull && docker compose up -d --build` |
+| After updating TubeHaus or recreating its VPN container | `docker compose up -d --force-recreate ipcheck doctor` |
+| Stop | `docker compose down` |
+| Stop and delete the collected statistics | `docker compose down -v` |
+
+The second command applies only if you use those extra containers; name just the ones you enabled.
+
+The dashboard reads TubeHaus's internal file format and `--doctor` output, which may change. After a
+TubeHaus update, check that the numbers still move.
+
+## Development
+
+Tests need only Python 3 and run on made-up data:
+
+```sh
+python3 tests/test_dashboard.py
+python3 tests/test_backfill.py
+python3 tests/test_doctor.py
+```
+
+To look at the page with made-up history, without Docker or TubeHaus:
+
+```sh
+python3 tests/test_dashboard.py --serve     # http://127.0.0.1:8199, no sign-in
+```
+
+| File | Role |
+|---|---|
+| `app.py` | Collects the numbers and serves the page |
+| `index.html` | The page |
+| `backfill.py` | One-off estimate for earlier days |
+| `ipcheck.py` | Public address helper |
+| `doctor.py` | Health check helper |
+
+## License
+
+[MIT](LICENSE). TubeHaus itself is a separate project with its own license; none of its code is included here.

@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TubeHaus dashboard</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f4f4f2; --surface: #fcfcfb; --text: #0b0b0b; --muted: #52514e; --line: #e2e1dc;
+  --good: #008300; --bad: #c62f2e;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
+  --other: #8a8984;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #111110; --surface: #1a1a19; --text: #f0efec; --muted: #c3c2b7; --line: #33332f;
+    --good: #3fbf3f; --bad: #e66767;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px 16px; background: var(--page); color: var(--text); font: 14px/1.45 system-ui, sans-serif; }
+main { max-width: 1080px; margin: 0 auto; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+h1 { font-size: 20px; margin: 0; }
+h2 { font-size: 15px; margin: 0 0 12px; }
+.muted { color: var(--muted); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+.tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.tile b { display: block; font-size: 28px; font-weight: 600; }
+.two { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { color: var(--muted); font-weight: 500; }
+th:first-child, td:first-child { text-align: left; }
+.names td:first-child { white-space: normal; }
+#users th { white-space: normal; vertical-align: bottom; }
+#users th, #users td { padding-left: 6px; padding-right: 6px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 8px; }
+svg { width: 100%; height: auto; display: block; }
+svg text { fill: var(--muted); font-size: 11px; }
+.hit { fill: transparent; }
+.hit:hover { fill: var(--text); fill-opacity: .06; }
+#tip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: none; box-shadow: 0 4px 16px rgb(0 0 0 / .2); }
+summary { cursor: pointer; color: var(--muted); margin-top: 8px; }
+.ok { color: var(--good); } .bad { color: var(--bad); } .warn { color: var(--muted); }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.bar h2 { margin: 0; }
+button { font: inherit; color: var(--text); background: var(--page); border: 1px solid var(--line); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+#checks td { text-align: left; white-space: nowrap; vertical-align: top; }
+#checks td:last-child { white-space: normal; overflow-wrap: anywhere; width: 100%; }
+#checks { margin-top: 8px; }
+#checks pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  #checks table, #checks tbody { display: block; }
+  #checks tr { display: flex; flex-wrap: wrap; gap: 0 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+  #checks td { padding: 0; border: 0; }
+  #checks td:last-child { flex-basis: 100%; color: var(--muted); }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>TubeHaus dashboard</h1>
+    <div id="status" class="muted">Loading…</div>
+    <div id="ip" class="muted"></div>
+  </header>
+  <section class="tiles" id="tiles"></section>
+  <section class="card" id="doctor" hidden>
+    <div class="bar"><h2>Health check</h2><button id="run" type="button">Run check</button><span id="checkState" class="muted" aria-live="polite"></span></div>
+    <div id="checks"></div>
+  </section>
+  <section class="card"><h2>Users</h2><div class="scroll" id="users"></div></section>
+  <section class="card"><h2>Videos watched per day</h2><div id="views"></div></section>
+  <section class="card"><h2>Estimated video watch time per day and user, in minutes</h2><div id="watch"></div></section>
+  <section class="card"><h2>Music per day and user, in minutes</h2><div id="music"></div></section>
+  <section class="card"><h2>Live streams per day, in minutes (all viewers)</h2><p class="muted" id="liveNote"></p><div id="live"></div></section>
+  <section class="card"><h2>Playbacks: direct or SABR</h2><p class="muted" id="methodNote"></p><div id="methods"></div></section>
+  <section class="two">
+    <div class="card"><h2>Most watched channels, last 30 days</h2><div id="topWatched"></div></div>
+    <div class="card"><h2>Most shared subscriptions</h2><div id="topSubs"></div></div>
+  </section>
+  <p class="muted" id="note"></p>
+</main>
+<div id="tip"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const sum = (a) => a.reduce((x, y) => x + y, 0);
+const duration = (s) => s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
+const minutes = (s) => s > 0 && s < 30 ? "<1 min" : `${Math.round(s / 60)} min`;
+const when = (ts) => new Date(ts * 1000).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const color = (slot) => slot < 8 ? `var(--s${slot + 1})` : "var(--other)";
+const dot = (c) => `<span class="dot" style="background:${c}"></span>`;
+const shortDay = (d) => new Date(d + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" });
+
+// each user keeps the colour they were first given; from the ninth on they are shown together as "Other"
+function series(users, key) {
+  const out = users.filter((u) => u.slot < 8).sort((a, b) => a.slot - b.slot)
+    .map((u) => ({ name: u.name, color: color(u.slot), values: u[key] }));
+  const rest = users.filter((u) => u.slot >= 8);
+  if (rest.length) out.push({ name: "Other", color: color(8), values: rest[0][key].map((_, i) => sum(rest.map((u) => u[key][i]))) });
+  return out;
+}
+
+function chart(el, days, all, format, unit, openTable = false) {
+  const open = el.querySelector("details")?.open ?? openTable;   // keeps what the viewer chose
+  const totals = days.map((_, i) => sum(all.map((s) => s.values[i])));
+  const top = Math.max(...totals, 0);
+  if (!top) { el.innerHTML = `<p class="muted">Nothing recorded yet.</p>`; return; }
+  const W = 1000, H = 220, L = 52, B = 22, T = 8, step = (W - L) / days.length, bar = Math.min(22, step - 6);
+  const scale = (v) => v / unit(top) * (H - B - T);
+  let svg = "";
+  for (const f of [0, .5, 1]) {
+    const y = H - B - f * (H - B - T), v = unit(top) * f;
+    svg += `<line x1="${L}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L - 6}" y="${y + 4}" text-anchor="end">${format(v)}</text>`;
+  }
+  days.forEach((d, i) => {
+    const x = L + i * step + (step - bar) / 2;
+    let y = H - B;
+    const parts = all.filter((s) => s.values[i]);
+    parts.forEach((s, n) => {
+      const h = scale(s.values[i]), gap = n && h > 3 ? 2 : 0, r = n === parts.length - 1 ? Math.min(4, h - gap) : 0;
+      const bottom = y - gap, upper = y - h;
+      svg += `<path fill="${s.color}" d="M${x} ${bottom}V${upper + r}q0 ${-r} ${r} ${-r}H${x + bar - r}q${r} 0 ${r} ${r}V${bottom}z"/>`;
+      y = upper;
+    });
+    if ((days.length - 1 - i) % 5 === 0) svg += `<text x="${x + bar / 2}" y="${H - 6}" text-anchor="middle">${esc(shortDay(d))}</text>`;
+    svg += `<rect class="hit" data-i="${i}" x="${L + i * step}" y="${T}" width="${step}" height="${H - B - T}"/>`;
+  });
+  const legend = all.length > 1 ? `<div class="legend">${all.map((s) => `<span>${dot(s.color)}${esc(s.name)}</span>`).join("")}</div>` : "";
+  const rows = days.map((d, i) => totals[i] ? `<tr><td>${esc(d)}</td>${all.map((s) => `<td>${format(s.values[i])}</td>`).join("")}</tr>` : "").reverse().join("");
+  el.innerHTML = `${legend}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily totals, last 30 days">${svg}</svg>
+    <details${open ? " open" : ""}><summary>Show as table</summary><div class="scroll"><table><tr><th>Day</th>${all.map((s) => `<th>${esc(s.name)}</th>`).join("")}</tr>${rows}</table></div></details>`;
+  el.querySelectorAll(".hit").forEach((hit) => {
+    hit.onmousemove = (e) => {
+      const i = +hit.dataset.i, tip = $("tip");
+      tip.innerHTML = `<b>${esc(shortDay(days[i]))}</b><br>` + all.filter((s) => s.values[i]).map((s) => `${dot(s.color)}${esc(s.name)}: ${format(s.values[i])}`).join("<br>")
+        + (totals[i] ? `<br><span class="muted">Total ${format(totals[i])}</span>` : "No activity");
+      tip.style.display = "block";
+      tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px";
+      tip.style.top = e.clientY + 14 + "px";
+    };
+    hit.onmouseleave = () => { $("tip").style.display = "none"; };
+  });
+}
+
+const ranking = (rows, label) => rows.length
+  ? `<table class="names"><tr><th>Channel</th><th>${label}</th></tr>${rows.map(([name, n]) => `<tr><td>${esc(name)}</td><td>${n}</td></tr>`).join("")}</table>`
+  : `<p class="muted">Nothing yet.</p>`;
+
+function render(d) {
+  const s = d.status;
+  $("status").innerHTML = !s ? "Server status not configured"
+    : s.ok ? `<span class="ok">● Server OK</span> · version ${esc(s.version)} · WARP address changes in 30 min: ${esc(s.warp_rotations_30min)}${s.accounts ? "" : ` · <span class="bad">▲ accounts are OFF</span>`}`
+    : `<span class="bad">▲ Server not reachable</span> (${esc(s.error || "not ok")})`;
+  const ip = d.ip, where = (a) => a ? `<b>${esc(a.ip)}</b>${a.loc ? ` (${esc(a.loc)})` : ""}` : `<span class="bad">no connection</span>`;
+  $("ip").innerHTML = !ip ? ""
+    : `TubeHaus's address, direct: ${where(ip.direct)} · through WARP: ${where(ip.warp)}${ip.warp && ip.warp.warp === "off" ? ` <span class="bad">▲ WARP is off</span>` : ""}`
+      + (ip.exposed ? ` · <span class="bad">▲ direct traffic uses the server's own address</span>` : "")
+      + ` · checked ${esc(when(ip.checked))}${ip.stale ? ` <span class="bad">▲ out of date</span>` : ""}`;
+  const today = d.days.length - 1;
+  const tiles = [
+    ["Users", d.users.length],
+    ["Videos watched today", sum(d.users.map((u) => u.views_by_day[today]))],
+    ["Watch time today", duration(sum(d.users.map((u) => u.watch_by_day[today])))],
+    ["Watch time, 7 days", duration(sum(d.users.map((u) => u.watch_7d)))],
+    ["Channels subscribed", d.unique_subscriptions],
+  ];
+  $("tiles").innerHTML = tiles.map(([k, v]) => `<div class="card tile"><span class="muted">${k}</span><b>${esc(v)}</b></div>`).join("");
+  $("users").innerHTML = d.users.length ? `<table><tr><th>User</th><th>Subscriptions</th><th>Videos in history</th><th>Likes</th><th>Watch later</th><th>Playlists</th><th>Videos, 7 days</th><th>Video time, 7 days</th><th>Music, 7 days</th><th>Last active</th></tr>${
+    d.users.map((u) => `<tr><td>${dot(color(u.slot))}${esc(u.name)}</td><td>${u.subscriptions}</td><td>${u.history}</td><td>${u.likes}</td><td>${u.watch_later}</td><td>${u.playlists}</td><td>${u.views_7d}</td><td>${duration(u.watch_7d)}</td><td>${duration(u.music_7d)}</td><td>${u.last_active ? esc(when(u.last_active)) : "never"}</td></tr>`).join("")}</table>`
+    : `<p class="muted">No user libraries found.</p>`;
+  // the axis top: the next even number of videos, or the next 10 minutes
+  chart($("views"), d.days, series(d.users, "views_by_day"), (v) => String(Math.round(v)), (m) => Math.max(2, Math.ceil(m / 2) * 2));
+  chart($("watch"), d.days, series(d.users, "watch_by_day"), minutes, (m) => Math.max(600, Math.ceil(m / 1200) * 1200), true);
+  const minuteAxis = (m) => Math.max(600, Math.ceil(m / 1200) * 1200);
+  chart($("music"), d.days, series(d.users, "music_by_day"), minutes, minuteAxis, true);
+  const noLogs = d.playbacks.state === "off" && !sum(d.live_by_day);
+  $("liveNote").textContent = noLogs ? "Not set up: this needs the proxy's log folder (see the README)."
+    : "From the proxy log, which does not know user names.";
+  if (noLogs) $("live").innerHTML = "";
+  else chart($("live"), d.days, [{ name: "Live", color: "var(--s7)", values: d.live_by_day }], minutes, minuteAxis, true);
+  const p = d.playbacks, direct = sum(p.direct), sabr = sum(p.sabr), all = direct + sabr;
+  $("methodNote").textContent = p.state === "off" ? "Not set up: this needs the proxy's log folder (see the README)."
+    : (p.state === "ok" ? "" : `Problem: ${p.state}. `)
+      + (all ? `Last 30 days: ${direct} direct (${Math.round(direct / all * 100)}%), ${sabr} SABR (${Math.round(sabr / all * 100)}%).` : "");
+  if (p.state === "off" && !all) $("methods").innerHTML = "";
+  else chart($("methods"), d.days, [{ name: "Direct", color: "var(--s7)", values: p.direct }, { name: "SABR", color: "var(--s4)", values: p.sabr }],
+    (v) => String(Math.round(v)), (m) => Math.max(2, Math.ceil(m / 2) * 2));
+  $("topWatched").innerHTML = ranking(d.top_watched, "Views");
+  $("topSubs").innerHTML = ranking(d.top_subscribed, "Users");
+  $("note").textContent = (d.installed ? `Recording since ${new Date(d.installed * 1000).toLocaleString()}. ` : "")
+    + "A view is one video per user per day. Video watch time is estimated from saved playback positions, music from the songs started, live from log activity.";
+}
+
+async function load() {
+  try {
+    const r = await fetch("/api/data", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    render(await r.json());
+  } catch (e) {
+    $("status").innerHTML = `<span class="bad">▲ Could not load the data</span>`;
+  }
+}
+// TubeHaus's own self-check; the section appears once the helper (or an earlier result) exists
+const marks = { ok: ["ok", "● OK"], warn: ["warn", "○ Optional, off"], fail: ["bad", "▲ Failed"] };
+let checkTimer, checkError = "";
+function showCheck(c) {
+  const r = c.result;
+  $("doctor").hidden = !c.available && !r;
+  $("run").disabled = !c.available || c.running;
+  $("run").textContent = c.running ? "Checking…" : "Run check";
+  const verdict = !r ? "Not run yet."
+    : !r.complete ? `<span class="bad">▲ The check did not finish</span>`
+    : r.failed ? `<span class="bad">▲ ${r.failed} required check(s) failed</span>`
+    : `<span class="ok">● All required checks passed</span>`;
+  $("checkState").innerHTML = checkError ? `<span class="bad">▲ ${esc(checkError)}</span>`
+    : c.running ? "Running, this can take a minute…"
+    : verdict + (r ? ` · ${esc(when(r.finished))}` : "") + (c.available ? "" : " · the check helper is not running");
+  $("checks").innerHTML = !r ? "" : `<table>${r.checks.map((k) => {
+    const [cls, label] = marks[k.state];
+    return `<tr><td class="${cls}">${label}</td><td>${esc(k.name)}</td><td>${esc(k.detail)}</td></tr>`;
+  }).join("")}</table>${r.output ? `<pre class="muted">${esc(r.output)}</pre>` : ""}`;
+}
+async function loadCheck() {
+  clearTimeout(checkTimer);
+  let again = 60000;
+  try {
+    const r = await fetch("/api/doctor", { cache: "no-store" });
+    if (r.ok) {
+      const c = await r.json();
+      showCheck(c);
+      if (c.running) again = 2000;
+    }
+  } catch (e) { /* tried again below */ }
+  checkTimer = setTimeout(loadCheck, again);
+}
+$("run").onclick = async () => {
+  $("run").disabled = true;
+  checkError = "";
+  try {
+    const r = await fetch("/api/doctor", { method: "POST", headers: { "X-Dashboard": "1" } });
+    if (!r.ok) checkError = await r.text();
+  } catch (e) { checkError = "Could not reach the dashboard"; }
+  await loadCheck();
+  checkError = "";
+};
+load();
+loadCheck();
+setInterval(load, 60000);
+</script>
+</body>
+</html>
