@@ -20,6 +20,7 @@ not affiliated with the TubeHaus project.
 - **Channels:** most watched, and most shared subscriptions
 - **Server:** status and version, and optionally the public IP address TubeHaus uses (direct and through WARP)
 - **Playbacks:** direct or SABR (optional, from proxy logs)
+- **Proxy log:** the last 50 lines of Nginx Proxy Manager's log for TubeHaus, in an area at the bottom (optional, needs the proxy logs)
 - **Health check:** a button that runs TubeHaus's own `--doctor` self-check (optional)
 
 No video titles are shown or stored. It is Python's standard library and one HTML page: no framework,
@@ -108,6 +109,9 @@ LOG_HOST=tubehaus.example.com
 - A **playback** is one video, per viewer address, per day. If any of it used SABR, it counts as SABR.
 - Existing log lines are read too, so these graphs have history from the start.
 - Native apps, and requests without a video ID in the referring page, are not counted.
+- The same logs fill an expandable area at the bottom of the page with the **last 50 lines** for `LOG_HOST`. They
+  are read when you open it and are not stored. Unlike the statistics, these lines show the viewers' real
+  addresses to whoever is signed in to the dashboard.
 - The folder holds the logs of **all** your proxy hosts, so the container can read them (read-only).
   Only `LOG_HOST` lines are used, and viewer addresses are stored only as salted hashes.
 - The container reads as user ID 10001. If the page says the logs cannot be read, check their permissions.

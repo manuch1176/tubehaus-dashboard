@@ -42,6 +42,14 @@ def make_data():
                "likes": [0] * likes, "wl": [0] * later, "playlists": {str(n): {} for n in range(lists)}, "pos": {}}
         with open(f"{S}/users/{name}/ytlib.json", "w") as fh:
             json.dump(lib, fh)
+    # a few lines of the proxy log, for the log area (nothing in them is a playback)
+    paths = ["/api/p/yt/export?format=tubehaus", "/api/v1/videos/dQw4w9WgXcQ", "/api/p/health", "/vi/dQw4w9WgXcQ/mq1.jpg",
+             "/api/v1/search?q=orbit", "/api/p/yt/pos", "/api/v1/channels/UC0001", "/api/p/health"]
+    with open(S + "/logs/proxy-host-1_access.log", "w") as fh:
+        for n, path in enumerate(paths * 3):
+            at = time.strftime("%d/%b/%Y:%H:%M:%S +0000", time.gmtime(now - (len(paths) * 3 - n) * 41))
+            fh.write(f'[{at}] - 200 200 - GET https tubehaus.example.com "{path}" [Client 198.51.100.{20 + n % 4}] '
+                     f'[Length {300 + n * 7}] [Gzip -] [Sent-to 192.0.2.10] "Mozilla/5.0 (X11; Linux x86_64)" "-"\n')
     app.poll(now)
 
     con = app.db()

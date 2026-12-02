@@ -90,6 +90,13 @@ before = app.data()["playbacks"]
 con = app.db(); con.execute("DELETE FROM meta WHERE key='log_format'"); con.commit(); con.close()
 app.poll(); assert sum(app.data()["live_by_day"]) == 120 and app.data()["playbacks"] == before, "full re-read must not double"
 print("live checks passed")
+# the log tail shown on the page
+tail = app.npm_tail()
+assert tail["state"] == "ok" and tail["lines"] and all("tube.example.test" in l for l in tail["lines"]), tail
+assert not any("other.example.test" in l for l in tail["lines"]), "only our host"
+open(L + "/proxy-host-3_access.log", "a").write(line("videoplayback", "h"*11) * 60)
+assert len(app.npm_tail()["lines"]) == 50, "capped at 50 lines"
+print("log tail checks passed")
 
 # HTTP: authentication
 srv = app.ThreadingHTTPServer(("127.0.0.1", 0), app.Handler); threading.Thread(target=srv.serve_forever, daemon=True).start()

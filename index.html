@@ -55,6 +55,7 @@ button:disabled { opacity: .55; cursor: default; }
 #checks td:last-child { white-space: normal; overflow-wrap: anywhere; width: 100%; }
 #checks { margin-top: 8px; }
 #checks pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#logs pre { margin: 8px 0 0; padding: 10px; max-height: 420px; overflow: auto; background: var(--page); border: 1px solid var(--line); border-radius: 8px; font: 12px/1.4 ui-monospace, monospace; white-space: pre; }
 @media (max-width: 600px) {
   #checks table, #checks tbody { display: block; }
   #checks tr { display: flex; flex-wrap: wrap; gap: 0 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
@@ -86,6 +87,13 @@ button:disabled { opacity: .55; cursor: default; }
     <div class="card"><h2>Most shared subscriptions</h2><div id="topSubs"></div></div>
   </section>
   <p class="muted" id="note"></p>
+  <section class="card" id="logs" hidden>
+    <details id="npmLog">
+      <summary>Nginx Proxy Manager log: last 50 lines</summary>
+      <div class="bar"><button id="npmRefresh" type="button">Refresh</button><span id="npmState" class="muted" aria-live="polite"></span></div>
+      <pre id="npmLines"></pre>
+    </details>
+  </section>
 </main>
 <div id="tip"></div>
 <script>
@@ -251,8 +259,30 @@ $("run").onclick = async () => {
   await loadCheck();
   checkError = "";
 };
+// the proxy's own log, read when the area is opened (the section only exists when the log folder is set up)
+async function loadNpm() {
+  $("npmState").textContent = "Loading…";
+  try {
+    const r = await fetch("/api/npmlog", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    $("npmLines").textContent = d.lines.join("\n") || "No lines yet.";
+    $("npmLines").scrollTop = $("npmLines").scrollHeight;
+    $("npmState").innerHTML = d.state === "ok" ? `Only ${esc(d.host || "all hosts")} · ${new Date().toLocaleTimeString()}`
+      : `<span class="bad">▲ ${esc(d.state)}</span>`;
+  } catch (e) { $("npmState").innerHTML = `<span class="bad">▲ Could not load the log</span>`; }
+}
+async function checkNpm() {
+  try {
+    const r = await fetch("/api/npmlog", { cache: "no-store" });
+    if (r.ok) $("logs").hidden = (await r.json()).state === "off";
+  } catch (e) { /* the section stays hidden */ }
+}
+$("npmLog").ontoggle = () => { if ($("npmLog").open) loadNpm(); };
+$("npmRefresh").onclick = loadNpm;
 load();
 loadCheck();
+checkNpm();
 setInterval(load, 60000);
 </script>
 </body>

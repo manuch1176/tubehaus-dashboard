@@ -46,6 +46,9 @@ LIVE_LINE = re.compile(
     r'^\[(?P<at>[^\]]+)\] \S+ \S+ 2\d\d - \S+ https? (?P<host>\S+) '
     r'"/api/p/live/[^"?]*(?:\.m3u8|\.ts|\.mp4)(?:\?[^"]*)?" \[Client (?P<client>[^\]]+)\]'
     r'(?:.*\[Sent-to [^\]]*\] "(?P<agent>[^"]*)")?')
+# any line of NPM's proxy log, for the host it was meant for
+ANY_LINE = re.compile(r'^\[(?P<at>[^\]]+)\] \S+ \S+ \d+ - \S+ https? (?P<host>\S+) ')
+LOG_TAIL_LINES, LOG_TAIL_BYTES = 50, 256 * 1024
 LOG_FORMAT = 2               # raise when more is taken from the log: it is then read again from the start
 
 SCHEMA = """
@@ -165,6 +168,39 @@ def read_logs(con):
         except OSError:
             state = "some log files cannot be read (permissions)"
     return state
+
+
+def npm_tail():
+    """The newest lines of the proxy log for LOG_HOST (all hosts when it is not set), oldest first, so the
+    page can show what is happening right now. Nothing is kept: it is read when the page asks."""
+    files = [f for f in glob.glob(os.path.join(LOG_DIR, "proxy-host-*_access.log")) if os.path.isfile(f)]
+    if not files:
+        return {"state": "off", "lines": []}
+    found, unreadable = [], False
+    for path in files:
+        try:
+            with open(path, "rb") as fh:
+                size = os.fstat(fh.fileno()).st_size
+                fh.seek(max(0, size - LOG_TAIL_BYTES))
+                text = fh.read().decode("utf-8", "replace")
+        except OSError:
+            unreadable = True
+            continue
+        lines = text.splitlines()
+        if size > LOG_TAIL_BYTES:
+            lines = lines[1:]               # the first one is cut off
+        for line in lines:
+            m = ANY_LINE.match(line)
+            if not m or (LOG_HOST and m["host"].lower() != LOG_HOST):
+                continue
+            try:
+                at = dt.datetime.strptime(m["at"], "%d/%b/%Y:%H:%M:%S %z").timestamp()
+            except ValueError:
+                at = 0
+            found.append((at, line[:1000]))
+    found.sort(key=lambda x: x[0])
+    state = "the log files cannot be read (permissions)" if unreadable and not found else "ok"
+    return {"state": state, "host": LOG_HOST, "lines": [l for _, l in found[-LOG_TAIL_LINES:]]}
 
 
 def track_music(con, user, recent, now):
@@ -445,6 +481,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, json.dumps(data()).encode(), "application/json")
         if path == "/api/doctor":
             return self.reply(200, json.dumps(doctor_state()).encode(), "application/json")
+        if path == "/api/npmlog":
+            return self.reply(200, json.dumps(npm_tail()).encode(), "application/json")
         return self.reply(404, b"not found")
 
     def do_POST(self):
