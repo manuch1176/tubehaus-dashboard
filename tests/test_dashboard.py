@@ -96,6 +96,9 @@ assert tail["state"] == "ok" and tail["lines"] and all("tube.example.test" in l 
 assert not any("other.example.test" in l for l in tail["lines"]), "only our host"
 open(L + "/proxy-host-3_access.log", "a").write(line("videoplayback", "h"*11) * 60)
 assert len(app.npm_tail()["lines"]) == 50, "capped at 50 lines"
+open(L + "/proxy-host-3_access.log", "a").write(line("videoplayback", "i"*11).replace("/companion/videoplayback?x=1", "/api/p/health") * 80)
+assert not any("/api/p/health" in l for l in app.npm_tail()["lines"]), "health checks are left out"
+assert len(app.npm_tail()["lines"]) == 50
 print("log tail checks passed")
 
 # HTTP: authentication

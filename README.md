@@ -109,9 +109,9 @@ LOG_HOST=tubehaus.example.com
 - A **playback** is one video, per viewer address, per day. If any of it used SABR, it counts as SABR.
 - Existing log lines are read too, so these graphs have history from the start.
 - Native apps, and requests without a video ID in the referring page, are not counted.
-- The same logs fill an expandable area at the bottom of the page with the **last 50 lines** for `LOG_HOST`. They
-  are read when you open it and are not stored. Unlike the statistics, these lines show the viewers' real
-  addresses to whoever is signed in to the dashboard.
+- The same logs fill an expandable area at the bottom of the page with the **last 50 lines** for `LOG_HOST`.
+  They are read when you open it and are not stored. Calls to `/api/p/health` are left out, as they flood it.
+  Unlike the statistics, these lines show the viewers' real addresses to whoever is signed in.
 - The folder holds the logs of **all** your proxy hosts, so the container can read them (read-only).
   Only `LOG_HOST` lines are used, and viewer addresses are stored only as salted hashes.
 - The container reads as user ID 10001. If the page says the logs cannot be read, check their permissions.
