@@ -208,6 +208,7 @@ Tests need only Python 3 and run on made-up data:
 python3 tests/test_dashboard.py
 python3 tests/test_backfill.py
 python3 tests/test_doctor.py
+python3 tests/test_ipcheck.py
 ```
 
 To look at the page with made-up data, without Docker or TubeHaus (also how the screenshots were made):

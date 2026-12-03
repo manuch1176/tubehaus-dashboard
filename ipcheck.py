@@ -22,13 +22,24 @@ def trace(proxy=None):
         return None
 
 
+def wait_after(result, misses):
+    """Seconds until the next check. After a reboot the VPN and WARP need a minute or two, so a failed
+    check is repeated soon (15 s, then twice as long each time), not only after the usual interval."""
+    if result["direct"] and result["warp"]:
+        return EVERY
+    return min(EVERY, 15 * 2 ** min(misses, 6))
+
+
 def main():
+    misses = 0
     while True:
         result = {"checked": int(time.time()), "every": EVERY, "direct": trace(), "warp": trace(WARP_PROXY)}
         with open(OUT + ".tmp", "w", encoding="utf-8") as fh:
             json.dump(result, fh)
         os.replace(OUT + ".tmp", OUT)
-        time.sleep(EVERY)
+        wait = wait_after(result, misses)
+        misses = 0 if result["direct"] and result["warp"] else misses + 1
+        time.sleep(wait)
 
 
 if __name__ == "__main__":
