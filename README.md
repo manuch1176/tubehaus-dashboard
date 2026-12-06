@@ -190,12 +190,17 @@ TubeHaus keeps no viewing log, so these are estimates.
 
 | Task | Command |
 |---|---|
+| Update TubeHaus and the dashboard together | `./update.sh` (see below) |
 | Update the dashboard | `git pull && docker compose up -d --build` |
 | After updating TubeHaus or recreating its VPN container | `docker compose up -d --force-recreate ipcheck doctor` |
 | Stop | `docker compose down` |
 | Stop and delete the collected statistics | `docker compose down -v` |
 
-The second command applies only if you use those extra containers; name just the ones you enabled.
+`update.sh` expects TubeHaus's folder next to this one (another place: `TUBEHAUS_DIR=/path ./update.sh`). It pulls
+both, starts a VPN container (Gluetun) first and waits until it is healthy, recreates `caddy`, rebuilds the
+dashboard and recreates the helper containers that share TubeHaus's network. It skips containers you don't have.
+
+The `--force-recreate` command applies only if you use those extra containers; name just the ones you enabled.
 
 The dashboard reads TubeHaus's internal file format and `--doctor` output, which may change. After a
 TubeHaus update, check that the numbers still move.
