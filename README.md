@@ -191,6 +191,7 @@ TubeHaus keeps no viewing log, so these are estimates.
 | Task | Command |
 |---|---|
 | Update TubeHaus and the dashboard together | `./update.sh` (see below) |
+| Get a new VPN address (restarts Gluetun and everything on its network) | `./new-vpn-ip.sh` |
 | Update the dashboard | `git pull && docker compose up -d --build` |
 | After updating TubeHaus or recreating its VPN container | `docker compose up -d --force-recreate ipcheck doctor` |
 | Stop | `docker compose down` |
@@ -199,6 +200,11 @@ TubeHaus keeps no viewing log, so these are estimates.
 `update.sh` expects TubeHaus's folder next to this one (another place: `TUBEHAUS_DIR=/path ./update.sh`). It pulls
 both, starts a VPN container (Gluetun) first and waits until it is healthy, recreates `caddy`, rebuilds the
 dashboard and recreates the helper containers that share TubeHaus's network. It skips containers you don't have.
+
+`new-vpn-ip.sh` restarts the VPN container, waits for its new connection, recreates `tubehaus`, `bgutil` and `caddy`
+(restarting Gluetun alone leaves the site answering 502) and then the dashboard's helper containers. It pulls and
+builds nothing, and prints the address before and after. Gluetun picks a server of your region at random, so the
+address can stay the same: run it again.
 
 The `--force-recreate` command applies only if you use those extra containers; name just the ones you enabled.
 
