@@ -201,10 +201,13 @@ TubeHaus keeps no viewing log, so these are estimates.
 both, starts a VPN container (Gluetun) first and waits until it is healthy, recreates `caddy`, rebuilds the
 dashboard and recreates the helper containers that share TubeHaus's network. It skips containers you don't have.
 
-`new-vpn-ip.sh` restarts the VPN container, waits for its new connection, recreates `tubehaus`, `bgutil` and `caddy`
-(restarting Gluetun alone leaves the site answering 502) and then the dashboard's helper containers. It pulls and
-builds nothing, and prints the address before and after. Gluetun picks a server of your region at random, so the
-address can stay the same: run it again.
+`new-vpn-ip.sh` makes the VPN container (Gluetun) again, waits for its new connection, recreates `tubehaus`,
+`bgutil` and `caddy` (restarting Gluetun alone leaves the site answering 502) and then the dashboard's helper
+containers. It pulls and builds nothing. Because Gluetun is created again and not only restarted, a changed
+country or region in `.env` or the override file (`SERVER_COUNTRIES`, `SERVER_REGIONS`, ...) applies with it.
+It prints the address before, the one Gluetun logged, and the one Cloudflare sees from inside TubeHaus (direct
+and through WARP). Gluetun picks a server of your region at random, so the address can stay the same: run it
+again.
 
 The `--force-recreate` command applies only if you use those extra containers; name just the ones you enabled.
 

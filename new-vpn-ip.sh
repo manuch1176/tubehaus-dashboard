@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Gets a new VPN address (for example when YouTube has blocked the current one): restarts the VPN
-# container (Gluetun) and then everything that shares its network. Nothing is pulled or rebuilt.
+# Gets a new VPN address (for example when YouTube has blocked the current one): makes the VPN
+# container (Gluetun) again and then everything that shares its network. Nothing is pulled or rebuilt.
 #
 #   ./new-vpn-ip.sh
 #
@@ -10,6 +10,9 @@
 # it restarts (they keep the old, dead one), and caddy's link to it is fixed when caddy starts. Without
 # this the site answers 502. The dashboard's helpers (ipcheck, doctor) share that network too.
 # Gluetun picks a server of your region at random, so the new address can be the same as the old one.
+# Gluetun is created again, not just restarted: a changed country or region (SERVER_REGIONS,
+# SERVER_COUNTRIES, ...) in .env or the override file only counts for a container made after the change.
+# The last lines show the address Cloudflare sees from inside TubeHaus, which is the one that is used.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,6 +32,16 @@ vpn_address() {
     else
         docker logs --tail 300 "$id" 2>&1
     fi | sed -n 's/.*Public IP address is \([^ ]*\) (\(.*\) - source.*/\1 (\2)/p' | tail -n1
+}
+
+# the address Cloudflare sees from inside a container, with its country; $2 is a proxy URL, or empty
+# for the container's own connection. Prints nothing when there is no answer.
+seen_by_cloudflare() {
+    docker exec "$1" python3 -c "import sys, urllib.request as u
+p = sys.argv[1]
+o = u.build_opener(u.ProxyHandler({'https': p} if p else {}))
+d = dict(l.split('=', 1) for l in o.open('https://www.cloudflare.com/cdn-cgi/trace', timeout=8).read().decode().split() if '=' in l)
+print(d['ip'], '(' + d.get('loc', '?') + ')')" "${2:-}" 2> /dev/null
 }
 
 # waits until the container of a service is healthy (or running, if it has no health check)
@@ -56,7 +69,8 @@ new_address() {
     echo "address now: ${old:-unknown}"
 
     since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    docker compose restart gluetun || { warn "gluetun did not restart"; return 1; }
+    docker compose up -d --force-recreate gluetun || { warn "gluetun did not start"; return 1; }
+    id="$(container_of gluetun)"
     say "Waiting for the new VPN connection"
     end=$((SECONDS + WAIT))
     new=""
@@ -76,6 +90,19 @@ new_address() {
     has_service tubehaus && wait_ready tubehaus
     NEW_ADDRESS="${new:-unknown}"
     OLD_ADDRESS="${old:-unknown}"
+    SEEN_DIRECT="" SEEN_WARP=""
+    local tid
+    tid="$(container_of tubehaus)"
+    if [ -n "$tid" ]; then
+        say "Checking what Cloudflare sees from inside TubeHaus"
+        end=$((SECONDS + 60))
+        while [ "$SECONDS" -lt "$end" ]; do
+            [ -n "$SEEN_DIRECT" ] || SEEN_DIRECT="$(seen_by_cloudflare "$tid")"
+            [ -n "$SEEN_WARP" ] || SEEN_WARP="$(seen_by_cloudflare "$tid" http://127.0.0.1:40000)"
+            [ -n "$SEEN_DIRECT" ] && [ -n "$SEEN_WARP" ] && break
+            sleep 5
+        done
+    fi
 }
 
 restart_helpers() {
@@ -97,8 +124,10 @@ main() {
     new_address || return 1
     restart_helpers
     say "Done"
-    echo "before: $OLD_ADDRESS"
-    echo "now:    $NEW_ADDRESS"
+    echo "before:             $OLD_ADDRESS"
+    echo "VPN now (Gluetun):  $NEW_ADDRESS"
+    echo "seen by Cloudflare: direct ${SEEN_DIRECT:-no answer} / through WARP ${SEEN_WARP:-no answer}"
+    [ -n "$SEEN_WARP" ] || warn "WARP did not answer yet: the dashboard's address line shows it once it is up"
     [ "$OLD_ADDRESS" = "$NEW_ADDRESS" ] && echo "Same address again: run it once more for another server."
     return 0
 }
