@@ -13,3 +13,5 @@ doctor.request
 no-logs/
 __pycache__/
 .DS_Store
+.vpn-watch
+.vpn-watch.lock

@@ -12,6 +12,7 @@
 # Gluetun picks a server of your region at random, so the new address can be the same as the old one.
 # Gluetun is created again, not just restarted: a changed country or region (SERVER_REGIONS,
 # SERVER_COUNTRIES, ...) in .env or the override file only counts for a container made after the change.
+# If Gluetun picks the address it had before, it is made again, up to NEW_IP_TRIES (3) times.
 # The last lines show the address Cloudflare sees from inside TubeHaus, which is the one that is used.
 set -uo pipefail
 
@@ -62,23 +63,32 @@ new_address() {
     cd "$TUBEHAUS_DIR" || { warn "TubeHaus folder not found: $TUBEHAUS_DIR"; return 1; }
     has_service gluetun || { warn "no gluetun service in $(pwd): nothing to restart"; return 1; }
     say "TubeHaus: $(pwd)"
-    local id old new since end
+    local id old new since end try=1 tries="${NEW_IP_TRIES:-3}"
     id="$(container_of gluetun)"
     [ -n "$id" ] || { warn "gluetun is not created yet: run ./update.sh first"; return 1; }
     old="$(vpn_address "$id")"
     echo "address now: ${old:-unknown}"
 
-    since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    docker compose up -d --force-recreate gluetun || { warn "gluetun did not start"; return 1; }
-    id="$(container_of gluetun)"
-    say "Waiting for the new VPN connection"
-    end=$((SECONDS + WAIT))
-    new=""
-    while [ "$SECONDS" -lt "$end" ] && [ -z "$new" ]; do
-        sleep 3
-        new="$(vpn_address "$id" "$since")"
+    # Gluetun picks a server of the region at random, and may pick the same one again: if the address is
+    # the same, it is made again (up to NEW_IP_TRIES times, 3 by default) before anything else is restarted
+    while :; do
+        since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        docker compose up -d --force-recreate gluetun || { warn "gluetun did not start"; return 1; }
+        id="$(container_of gluetun)"
+        say "Waiting for the new VPN connection"
+        end=$((SECONDS + WAIT))
+        new=""
+        while [ "$SECONDS" -lt "$end" ] && [ -z "$new" ]; do
+            sleep 3
+            new="$(vpn_address "$id" "$since")"
+        done
+        [ -n "$new" ] || warn "Gluetun has not logged a new address yet (docker logs $id)"
+        # only the address counts, not the place after it
+        [ -z "$new" ] || [ "${new%% *}" != "${old%% *}" ] && break
+        [ "$try" -lt "$tries" ] || break
+        say "Same address again (try $try of $tries): another server"
+        try=$((try + 1))
     done
-    [ -n "$new" ] || warn "Gluetun has not logged a new address yet (docker logs $id)"
     wait_ready gluetun
 
     say "Restarting what shares its network"
@@ -89,6 +99,7 @@ new_address() {
     docker compose up -d --force-recreate "${follow[@]}" || warn "some containers did not start"
     has_service tubehaus && wait_ready tubehaus
     NEW_ADDRESS="${new:-unknown}"
+    NEW_IP_TRIES_USED="$try"
     OLD_ADDRESS="${old:-unknown}"
     SEEN_DIRECT="" SEEN_WARP=""
     local tid
@@ -128,7 +139,7 @@ main() {
     echo "VPN now (Gluetun):  $NEW_ADDRESS"
     echo "seen by Cloudflare: direct ${SEEN_DIRECT:-no answer} / through WARP ${SEEN_WARP:-no answer}"
     [ -n "$SEEN_WARP" ] || warn "WARP did not answer yet: the dashboard's address line shows it once it is up"
-    [ "$OLD_ADDRESS" = "$NEW_ADDRESS" ] && echo "Same address again: run it once more for another server."
+    [ "${OLD_ADDRESS%% *}" = "${NEW_ADDRESS%% *}" ] && echo "Same address after $NEW_IP_TRIES_USED tries: the region may have few servers (see VPN_REGION)."
     return 0
 }
 

@@ -192,6 +192,7 @@ TubeHaus keeps no viewing log, so these are estimates.
 |---|---|
 | Update TubeHaus and the dashboard together | `./update.sh` (see below) |
 | Get a new VPN address (restarts Gluetun and everything on its network) | `./new-vpn-ip.sh` |
+| Get a new VPN address by itself when YouTube keeps refusing TubeHaus | `./vpn-watch.sh` from cron (see below) |
 | Update the dashboard | `git pull && docker compose up -d --build` |
 | After updating TubeHaus or recreating its VPN container | `docker compose up -d --force-recreate ipcheck doctor` |
 | Stop | `docker compose down` |
@@ -206,8 +207,27 @@ dashboard and recreates the helper containers that share TubeHaus's network. It 
 containers. It pulls and builds nothing. Because Gluetun is created again and not only restarted, a changed
 country or region in `.env` or the override file (`SERVER_COUNTRIES`, `SERVER_REGIONS`, ...) applies with it.
 It prints the address before, the one Gluetun logged, and the one Cloudflare sees from inside TubeHaus (direct
-and through WARP). Gluetun picks a server of your region at random, so the address can stay the same: run it
-again.
+and through WARP). Gluetun picks a server of your region at random and may pick the same one again; the script
+then makes Gluetun again, up to 3 times (`NEW_IP_TRIES=5 ./new-vpn-ip.sh` for more) before it restarts anything
+else. A region with few servers repeats often: `VPN_REGION=Switzerland,Netherlands,Germany` (comma separated,
+the names as Gluetun lists them for your provider) gives it more to choose from.
+
+`vpn-watch.sh` runs `new-vpn-ip.sh` for you when YouTube keeps answering "Sign in to confirm you're not a bot".
+TubeHaus gets a new WARP address by itself in some cases of this, but not all, and a new address in the same
+range often stays flagged; a new VPN address usually lands in another range. It reads TubeHaus's log, and acts
+when at least 5 different videos were refused in the last 15 minutes and more were refused than played. It does
+nothing while Gluetun is unhealthy (that is not a bot problem), waits an hour after a change and changes at
+most 4 times in 24 hours. Each change takes the streams offline for about a minute. On the Docker host, as
+root, every 5 minutes:
+
+```sh
+crontab -e
+*/5 * * * * /opt/docker/tubehaus-dashboard/vpn-watch.sh >> /var/log/vpn-watch.log 2>&1
+```
+
+`./vpn-watch.sh --status` shows what it sees and decides, and changes nothing. The limits can be changed with
+`WATCH_WINDOW_MIN`, `WATCH_MIN_VIDEOS`, `WATCH_COOLDOWN_MIN` and `WATCH_MAX_PER_DAY` (written in front of the
+command in the cron line). It remembers its changes in `.vpn-watch`, next to the script.
 
 The `--force-recreate` command applies only if you use those extra containers; name just the ones you enabled.
 
